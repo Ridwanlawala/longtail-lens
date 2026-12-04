@@ -1,0 +1,145 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>LongTail Lens — Solana long-tail tokens, live from CoinGecko</title>
+<style>
+:root{--bg:#0b1020;--card:#141b32;--ink:#eef2ff;--mut:#9aa6c7;--acc:#14f195;--pur:#9945ff;--red:#ff5c7a;--grn:#2fd08c}
+*{box-sizing:border-box}body{margin:0;font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;background:var(--bg);color:var(--ink)}
+header{padding:28px 20px 10px;max-width:1100px;margin:auto}
+h1{margin:0;font-size:34px}h1 span{color:var(--acc)}
+p.lede{color:var(--mut);max-width:760px;line-height:1.5}
+.wrap{max-width:1100px;margin:auto;padding:0 20px 40px}
+.cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:12px;margin:16px 0}
+.card{background:var(--card);border:1px solid #26305a;border-radius:14px;padding:14px}.card b{font-size:22px;display:block}.card span{color:var(--mut);font-size:13px}
+.controls{display:flex;flex-wrap:wrap;gap:8px;margin:14px 0}input,select,button{padding:10px 12px;border-radius:10px;border:1px solid #2a355e;background:#0f1730;color:var(--ink);font-size:14px}button{cursor:pointer;background:var(--acc);color:#04220f;border:0;font-weight:700}button.ghost{background:#1a2346;color:var(--ink)}button:disabled{opacity:.5}
+.pill{display:inline-block;background:#1a2346;border:1px solid #2a355e;border-radius:999px;padding:6px 10px;margin:3px;font-size:13px}
+table{width:100%;border-collapse:collapse;background:var(--card);border-radius:14px;overflow:hidden}th,td{padding:10px;text-align:left;border-bottom:1px solid #22305e;font-size:14px}th{color:var(--mut);font-size:12px;text-transform:uppercase}tr{cursor:pointer}tr:hover{background:#1a2346}.up{color:var(--grn)}.down{color:var(--red)}.mut{color:var(--mut);font-size:13px}
+#detail{background:var(--card);border:1px solid #26305a;border-radius:14px;padding:16px;margin-top:16px;display:none}
+canvas{width:100%;height:180px;background:#0f1730;border-radius:10px}
+pre{white-space:pre-wrap;background:#0f1730;padding:14px;border-radius:10px;line-height:1.55}
+footer{color:var(--mut);font-size:13px;line-height:1.6}
+a{color:var(--acc)}
+</style>
+</head>
+<body>
+<header>
+<h1>LongTail Lens <span>🔍</span></h1>
+<p class="lede">Which Solana long-tail tokens still have real liquidity — and which narratives are rotating? Live market, trending and onchain data from the <b>CoinGecko API</b>, for the Superteam <b>Long Tail</b> hackathon (Analytics, Data &amp; Media track).</p>
+<div class="cards">
+<div class="card"><span>SOL price (USD)</span><b id="solPrice">—</b><span id="solChg"></span></div>
+<div class="card"><span>Solana-ecosystem tokens tracked</span><b id="statCount">—</b><span>top 100 by market cap</span></div>
+<div class="card"><span>24h volume (top 100)</span><b id="statVol">—</b><span>USD</span></div>
+<div class="card"><span>Median 24h change</span><b id="statMed">—</b><span>long-tail tokens only</span></div>
+</div>
+</header>
+<main class="wrap">
+<div class="controls">
+<input id="q" placeholder="Search name or symbol…" style="flex:1;min-width:180px">
+<select id="filter"><option value="all">All Solana tokens</option><option value="longtail">Long tail only (mkt cap &lt; $100M)</option><option value="gainers">Top gainers (24h)</option><option value="losers">Top losers (24h)</option><option value="watch">★ My watchlist</option></select>
+<select id="sort"><option value="mcap">Sort: market cap</option><option value="vol">Sort: 24h volume</option><option value="chg">Sort: 24h change</option><option value="score">Sort: survival score</option></select>
+<button id="refresh">Refresh live data</button>
+<button id="walletBtn" class="ghost">Connect Solana wallet</button>
+<button id="recapBtn" class="ghost">Generate daily recap</button>
+</div>
+<p class="mut" id="status">Loading live data from CoinGecko…</p>
+<h2>🔥 Trending on CoinGecko</h2>
+<div id="trending">—</div>
+<h2>Solana tokens</h2>
+<p class="mut">Survival score = liquidity signal: 24h volume ÷ market cap, scaled 0–100 (higher = more trading relative to size). It is a heuristic, not investment advice. Click a row for a 7-day chart and onchain pools.</p>
+<div style="overflow:auto"><table><thead><tr><th>#</th><th>Token</th><th>Price</th><th>24h</th><th>Market cap</th><th>24h volume</th><th>Vol / mcap</th><th>Survival</th><th>Watch</th></tr></thead><tbody id="rows"><tr><td colspan="9">Loading…</td></tr></tbody></table></div>
+<section id="detail"><h2 id="dName"></h2><p class="mut" id="dMeta"></p><canvas id="chart" width="900" height="180"></canvas><p id="dPools" class="mut"></p><button class="ghost" onclick="document.getElementById('detail').style.display='none'">Close</button></section>
+<h2>🔎 Look up a Solana token by mint address</h2>
+<div class="controls"><input id="mint" placeholder="Solana mint address, e.g. So11111111111111111111111111111111111111112" style="flex:1;min-width:280px"><button id="lookupBtn" class="ghost">Look up onchain</button></div>
+<p id="lookupOut" class="mut"></p>
+<h2>📰 Daily market recap (generated from today's live data)</h2>
+<pre id="recap">Press “Generate daily recap” after the data loads.</pre>
+<footer><p>Data by <a href="https://www.coingecko.com/">CoinGecko</a> — CoinGecko API (<a href="https://docs.coingecko.com/">docs.coingecko.com</a>). Prices are indicative, not investment advice. No API key is needed for the public endpoints used here and none is committed to this repo. See <a href="README.md">README.md</a> for setup and “How CoinGecko API is used”.</p><p>Built 4 Dec 2026 for the Superteam Long Tail hackathon, Analytics, Data &amp; Media track. Submissions close 15 Dec 2026.</p></footer>
+</main>
+<script>
+const API='https://api.coingecko.com/api/v3';
+let all=[],watch=JSON.parse(localStorage.getItem('ltl-watch')||'[]');
+const fmt$=n=>n==null?'—':'$'+Number(n).toLocaleString(undefined,{maximumFractionDigits:n<1?4:2});
+const fmtN=n=>n==null?'—':Number(n).toLocaleString();
+const pct=n=>n==null?'—':(n>=0?'+':'')+n.toFixed(2)+'%';
+const score=t=>{if(!t.market_cap||!t.total_volume)return 0;return Math.min(100,Math.round(t.total_volume/t.market_cap*100*10))/1;};
+async function j(u){const r=await fetch(u);if(!r.ok)throw new Error('CoinGecko '+r.status);return r.json();}
+async function load(){
+ document.getElementById('status').textContent='Loading live data from CoinGecko…';
+ try{
+  const [m,tr]=await Promise.all([
+   j(API+'/coins/markets?vs_currency=usd&category=solana-ecosystem&order=market_cap_desc&per_page=100&page=1&sparkline=false&price_change_percentage=24h'),
+   j(API+'/search/trending')]);
+  all=m;localStorage.setItem('ltl-cache',JSON.stringify({t:Date.now(),data:m}));
+  const sol=m.find(x=>x.id==='solana');
+  if(sol){document.getElementById('solPrice').textContent=fmt$(sol.current_price);document.getElementById('solChg').textContent=pct(sol.price_change_percentage_24h)+' in 24h';}
+  document.getElementById('statCount').textContent=m.length;
+  document.getElementById('statVol').textContent=fmt$(m.reduce((a,x)=>a+(x.total_volume||0),0));
+  const lt=m.filter(x=>x.market_cap&&x.market_cap<1e8&&x.price_change_percentage_24h!=null).map(x=>x.price_change_percentage_24h).sort((a,b)=>a-b);
+  document.getElementById('statMed').textContent=lt.length?pct(lt[Math.floor(lt.length/2)]):'—';
+  document.getElementById('trending').innerHTML=(tr.coins||[]).slice(0,7).map(c=>'<span class="pill">'+c.item.name+' ('+c.item.symbol+') · #'+c.item.market_cap_rank+'</span>').join('')||'—';
+  document.getElementById('status').textContent='Live data updated '+new Date().toLocaleTimeString()+' · Source: CoinGecko API · '+m.length+' Solana-ecosystem tokens.';
+  render();
+ }catch(e){
+  const c=JSON.parse(localStorage.getItem('ltl-cache')||'null');
+  document.getElementById('status').textContent='Live CoinGecko request failed ('+e.message+'). '+(c?'Showing the last cached data from '+new Date(c.t).toLocaleString()+'.':'Please wait a minute (public API rate limit) and press Refresh.');
+  if(c){all=c.data;render();}
+ }
+}
+function render(){
+ const q=document.getElementById('q').value.toLowerCase(),f=document.getElementById('filter').value,s=document.getElementById('sort').value;
+ let rows=all.filter(t=>(t.name+' '+t.symbol).toLowerCase().includes(q));
+ if(f==='longtail')rows=rows.filter(t=>t.market_cap&&t.market_cap<1e8);
+ if(f==='gainers')rows=[...rows].sort((a,b)=>(b.price_change_percentage_24h||0)-(a.price_change_percentage_24h||0)).slice(0,20);
+ if(f==='losers')rows=[...rows].sort((a,b)=>(a.price_change_percentage_24h||0)-(b.price_change_percentage_24h||0)).slice(0,20);
+ if(f==='watch')rows=rows.filter(t=>watch.includes(t.id));
+ if(s==='vol')rows.sort((a,b)=>(b.total_volume||0)-(a.total_volume||0));
+ else if(s==='chg')rows.sort((a,b)=>(b.price_change_percentage_24h||0)-(a.price_change_percentage_24h||0));
+ else if(s==='score')rows.sort((a,b)=>score(b)-score(a));
+ else rows.sort((a,b)=>(b.market_cap||0)-(a.market_cap||0));
+ document.getElementById('rows').innerHTML=rows.slice(0,50).map((t,i)=>{const ch=t.price_change_percentage_24h||0;return '<tr data-id="'+t.id+'"><td>'+(i+1)+'</td><td><b>'+t.name+'</b> <span class="mut">'+t.symbol.toUpperCase()+'</span></td><td>'+fmt$(t.current_price)+'</td><td class="'+(ch>=0?'up':'down')+'">'+pct(ch)+'</td><td>'+fmt$(t.market_cap)+'</td><td>'+fmt$(t.total_volume)+'</td><td>'+(t.market_cap?(t.total_volume/t.market_cap).toFixed(3):'—')+'</td><td><b>'+score(t)+'</b>/100</td><td><button class="ghost" data-watch="'+t.id+'">'+(watch.includes(t.id)?'★':'☆')+'</button></td></tr>';}).join('')||'<tr><td colspan="9">No tokens match.</td></tr>';
+ document.querySelectorAll('#rows tr').forEach(r=>r.onclick=e=>{if(e.target.dataset.watch)return;showDetail(r.dataset.id);});
+ document.querySelectorAll('[data-watch]').forEach(b=>b.onclick=e=>{e.stopPropagation();const id=b.dataset.watch;watch=watch.includes(id)?watch.filter(x=>x!==id):[...watch,id];localStorage.setItem('ltl-watch',JSON.stringify(watch));render();});
+}
+async function showDetail(id){
+ const t=all.find(x=>x.id===id);if(!t)return;const d=document.getElementById('detail');d.style.display='block';
+ document.getElementById('dName').textContent=t.name+' ('+t.symbol.toUpperCase()+') — '+fmt$(t.current_price);
+ document.getElementById('dMeta').textContent='Market cap '+fmt$(t.market_cap)+' · 24h volume '+fmt$(t.total_volume)+' · ATH '+fmt$(t.ath)+' · Last updated '+new Date(t.last_updated).toLocaleString();
+ document.getElementById('dPools').textContent='Loading 7-day chart and Solana onchain pools…';
+ try{const c=await j(API+'/coins/'+id+'/market_chart?vs_currency=usd&days=7');draw(c.prices.map(p=>p[1]));}catch(e){document.getElementById('dPools').textContent='Chart unavailable: '+e.message;}
+ try{const det=await j(API+'/coins/'+id+'?localization=false&tickers=false&market_data=false');const mint=det.platforms&&det.platforms.solana;
+  if(mint){const oc=await j(API+'/onchain/networks/solana/tokens/'+mint);const a=oc.data&&oc.data.attributes;document.getElementById('dPools').textContent=a?('Onchain (Solana, via CoinGecko Onchain API): '+a.name+' · price '+a.price_usd+' USD · 24h volume '+fmt$(a.volume_usd&&a.volume_usd.h24)+' · mint '+mint):'Onchain data returned no attributes for mint '+mint;}
+  else document.getElementById('dPools').textContent='No Solana mint address listed for this token on CoinGecko.';
+ }catch(e){document.getElementById('dPools').textContent+=' Onchain lookup failed: '+e.message;}
+ d.scrollIntoView({behavior:'smooth'});
+}
+function draw(v){const c=document.getElementById('chart'),x=c.getContext('2d');x.clearRect(0,0,c.width,c.height);if(!v.length)return;const mn=Math.min(...v),mx=Math.max(...v);x.strokeStyle='#14f195';x.lineWidth=2;x.beginPath();v.forEach((p,i)=>{const px=i/(v.length-1)*(c.width-20)+10,py=c.height-10-(p-mn)/(mx-mn||1)*(c.height-20);i?x.lineTo(px,py):x.moveTo(px,py);});x.stroke();}
+async function lookup(){
+ const mint=document.getElementById('mint').value.trim(),o=document.getElementById('lookupOut');if(mint.length<32){o.textContent='Enter a full Solana mint address (32–44 characters).';return;}
+ o.textContent='Looking up onchain…';
+ try{const oc=await j(API+'/onchain/networks/solana/tokens/'+mint);const a=oc.data.attributes;o.innerHTML='<b>'+a.name+' ('+a.symbol+')</b> — '+fmt$(Number(a.price_usd))+' · 24h change '+pct(Number(a.price_change_percentage&&a.price_change_percentage.h24))+' · 24h volume '+fmt$(Number(a.volume_usd&&a.volume_usd.h24))+' · market cap '+fmt$(Number(a.market_cap_usd))+' · <a href="https://www.coingecko.com/en/coins/'+mint+'">CoinGecko</a>';}
+ catch(e){o.textContent='Onchain lookup failed: '+e.message+'. Check the mint address, or wait out the public rate limit.';}
+}
+function recap(){
+ if(!all.length){document.getElementById('recap').textContent='Load live data first.';return;}
+ const s=[...all].sort((a,b)=>(b.price_change_percentage_24h||0)-(a.price_change_percentage_24h||0));const sol=all.find(x=>x.id==='solana');
+ const lt=all.filter(x=>x.market_cap&&x.market_cap<1e8);const alive=lt.filter(x=>x.total_volume/x.market_cap>0.05).length;
+ document.getElementById('recap').textContent='LONGTAIL LENS — DAILY RECAP · '+new Date().toLocaleDateString()+'\n\nSOL is '+fmt$(sol&&sol.current_price)+' ('+pct(sol&&sol.price_change_percentage_24h)+' in 24h).\nBiggest gainer in the top 100 Solana tokens: '+s[0].name+' ('+s[0].symbol.toUpperCase()+') '+pct(s[0].price_change_percentage_24h)+'.\nBiggest loser: '+s[s.length-1].name+' ('+s[s.length-1].symbol.toUpperCase()+') '+pct(s[s.length-1].price_change_percentage_24h)+'.\nLong tail: '+lt.length+' tokens under $100M market cap in this set; '+alive+' of them traded more than 5% of their market cap in 24h — a rough sign of live liquidity.\n\nCopy this into X / a newsletter, with a link to this dashboard. Data: CoinGecko API.';
+}
+async function wallet(){
+ const b=document.getElementById('walletBtn');
+ if(!window.solana){alert('No Solana wallet detected in this browser. Install Phantom, then try again. Your watchlist still works without a wallet.');return;}
+ try{const r=await window.solana.connect();b.textContent='Wallet: '+r.publicKey.toString().slice(0,4)+'…'+r.publicKey.toString().slice(-4);}catch(e){alert('Wallet connection cancelled.');}
+}
+document.getElementById('refresh').onclick=load;
+document.getElementById('q').oninput=render;
+document.getElementById('filter').onchange=render;
+document.getElementById('sort').onchange=render;
+document.getElementById('lookupBtn').onclick=lookup;
+document.getElementById('recapBtn').onclick=recap;
+document.getElementById('walletBtn').onclick=wallet;
+load();
+</script>
+</body>
+</html>
