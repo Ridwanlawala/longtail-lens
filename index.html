@@ -43,6 +43,7 @@ a{color:var(--acc)}
 <button id="walletBtn" class="ghost">Connect Solana wallet</button>
 <button id="recapBtn" class="ghost">Generate daily recap</button>
 </div>
+<div class="controls"><input id="cgKey" type="password" placeholder="CoinGecko API key (optional — enables Onchain lookups)" style="flex:1;min-width:280px"><span class="mut">Markets, trending and charts work without a key. The CoinGecko Onchain API needs a Demo/Analyst key — paste it here; it is stored only in your browser (localStorage), never sent to this repo.</span></div>
 <p class="mut" id="status">Loading live data from CoinGecko…</p>
 <h2>🔥 Trending on CoinGecko</h2>
 <div id="trending">—</div>
@@ -55,16 +56,18 @@ a{color:var(--acc)}
 <p id="lookupOut" class="mut"></p>
 <h2>📰 Daily market recap (generated from today's live data)</h2>
 <pre id="recap">Press “Generate daily recap” after the data loads.</pre>
-<footer><p>Data by <a href="https://www.coingecko.com/">CoinGecko</a> — CoinGecko API (<a href="https://docs.coingecko.com/">docs.coingecko.com</a>). Prices are indicative, not investment advice. No API key is needed for the public endpoints used here and none is committed to this repo. See <a href="README.md">README.md</a> for setup and “How CoinGecko API is used”.</p><p>Built 4 Dec 2026 for the Superteam Long Tail hackathon, Analytics, Data &amp; Media track. Submissions close 15 Dec 2026.</p></footer>
+<footer><p>Data by <a href="https://www.coingecko.com/">CoinGecko</a> — CoinGecko API (<a href="https://docs.coingecko.com/">docs.coingecko.com</a>). Prices are indicative, not investment advice. No API key is needed for the public markets/trending/chart endpoints used here and none is committed to this repo. Onchain lookups need a key (see the box above). See <a href="README.md">README.md</a> for setup and “How CoinGecko API is used”.</p><p>Built 4 Dec 2026 for the Superteam Long Tail hackathon, Analytics, Data &amp; Media track. Submissions close 15 Dec 2026.</p></footer>
 </main>
 <script>
 const API='https://api.coingecko.com/api/v3';
 let all=[],watch=JSON.parse(localStorage.getItem('ltl-watch')||'[]');
+let API_KEY=localStorage.getItem('ltl-cg-key')||'';
 const fmt$=n=>n==null?'—':'$'+Number(n).toLocaleString(undefined,{maximumFractionDigits:n<1?4:2});
 const fmtN=n=>n==null?'—':Number(n).toLocaleString();
 const pct=n=>n==null?'—':(n>=0?'+':'')+n.toFixed(2)+'%';
 const score=t=>{if(!t.market_cap||!t.total_volume)return 0;return Math.min(100,Math.round(t.total_volume/t.market_cap*100*10))/1;};
-async function j(u){const r=await fetch(u);if(!r.ok)throw new Error('CoinGecko '+r.status);return r.json();}
+const keyMsg='CoinGecko Onchain API needs a Demo/Analyst API key (401 without one). Paste your key in the box above — it is stored only in your browser.';
+async function j(u){const r=await fetch(u,{headers:API_KEY?{'x-cg-demo-api-key':API_KEY}:{}});if(!r.ok)throw new Error('CoinGecko '+r.status);return r.json();}
 async function load(){
  document.getElementById('status').textContent='Loading live data from CoinGecko…';
  try{
@@ -111,7 +114,7 @@ async function showDetail(id){
  try{const det=await j(API+'/coins/'+id+'?localization=false&tickers=false&market_data=false');const mint=det.platforms&&det.platforms.solana;
   if(mint){const oc=await j(API+'/onchain/networks/solana/tokens/'+mint);const a=oc.data&&oc.data.attributes;document.getElementById('dPools').textContent=a?('Onchain (Solana, via CoinGecko Onchain API): '+a.name+' · price '+a.price_usd+' USD · 24h volume '+fmt$(a.volume_usd&&a.volume_usd.h24)+' · mint '+mint):'Onchain data returned no attributes for mint '+mint;}
   else document.getElementById('dPools').textContent='No Solana mint address listed for this token on CoinGecko.';
- }catch(e){document.getElementById('dPools').textContent+=' Onchain lookup failed: '+e.message;}
+ }catch(e){document.getElementById('dPools').textContent='Onchain lookup failed: '+e.message+'. '+keyMsg;}
  d.scrollIntoView({behavior:'smooth'});
 }
 function draw(v){const c=document.getElementById('chart'),x=c.getContext('2d');x.clearRect(0,0,c.width,c.height);if(!v.length)return;const mn=Math.min(...v),mx=Math.max(...v);x.strokeStyle='#14f195';x.lineWidth=2;x.beginPath();v.forEach((p,i)=>{const px=i/(v.length-1)*(c.width-20)+10,py=c.height-10-(p-mn)/(mx-mn||1)*(c.height-20);i?x.lineTo(px,py):x.moveTo(px,py);});x.stroke();}
@@ -119,7 +122,7 @@ async function lookup(){
  const mint=document.getElementById('mint').value.trim(),o=document.getElementById('lookupOut');if(mint.length<32){o.textContent='Enter a full Solana mint address (32–44 characters).';return;}
  o.textContent='Looking up onchain…';
  try{const oc=await j(API+'/onchain/networks/solana/tokens/'+mint);const a=oc.data.attributes;o.innerHTML='<b>'+a.name+' ('+a.symbol+')</b> — '+fmt$(Number(a.price_usd))+' · 24h change '+pct(Number(a.price_change_percentage&&a.price_change_percentage.h24))+' · 24h volume '+fmt$(Number(a.volume_usd&&a.volume_usd.h24))+' · market cap '+fmt$(Number(a.market_cap_usd))+' · <a href="https://www.coingecko.com/en/coins/'+mint+'">CoinGecko</a>';}
- catch(e){o.textContent='Onchain lookup failed: '+e.message+'. Check the mint address, or wait out the public rate limit.';}
+ catch(e){o.textContent='Onchain lookup failed: '+e.message+'. '+keyMsg;}
 }
 function recap(){
  if(!all.length){document.getElementById('recap').textContent='Load live data first.';return;}
@@ -132,6 +135,8 @@ async function wallet(){
  if(!window.solana){alert('No Solana wallet detected in this browser. Install Phantom, then try again. Your watchlist still works without a wallet.');return;}
  try{const r=await window.solana.connect();b.textContent='Wallet: '+r.publicKey.toString().slice(0,4)+'…'+r.publicKey.toString().slice(-4);}catch(e){alert('Wallet connection cancelled.');}
 }
+document.getElementById('cgKey').value=API_KEY;
+document.getElementById('cgKey').onchange=e=>{API_KEY=e.target.value.trim();localStorage.setItem('ltl-cg-key',API_KEY);document.getElementById('status').textContent=API_KEY?'CoinGecko API key saved in this browser only. Onchain lookups are now enabled.':'CoinGecko API key removed.';};
 document.getElementById('refresh').onclick=load;
 document.getElementById('q').oninput=render;
 document.getElementById('filter').onchange=render;
