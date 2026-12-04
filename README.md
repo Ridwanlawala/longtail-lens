@@ -6,7 +6,7 @@ Built for the Superteam **Long Tail** hackathon (1–15 Dec 2026) — **Analytic
 Live app: https://ridwanlawala.github.io/longtail-lens/
 Repo: https://github.com/Ridwanlawala/longtail-lens
 
-> Demo video (≤ 3 minutes): **to be added here after the user reviews the repo and live app** — see `DEMO_SCRIPT.md`. Do not submit on Superteam until the user confirms the repo and demo.
+Demo video (2:16): [Watch the demo](https://youtu.be/Lz0lbLnQgYs)
 
 ## What it does
 
